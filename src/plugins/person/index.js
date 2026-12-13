@@ -1,6 +1,5 @@
 import { createSvgIcon } from '@shelamkoff/rector-model/shared/editorIcons.js'
 import { isRichTextEmpty } from '@shelamkoff/rector-model/shared/richTextEmpty.js'
-import { copyThemeProperties } from '@shelamkoff/rector-model/shared/editorDom.js'
 // @ts-check
 import { mediaLabel } from '../../shared/mediaLabel.js'
 import { snapshotConfigRecords } from '../shared/configRecords.js'
@@ -13,24 +12,23 @@ import { createTextClipboardSlice } from '../shared/textClipboardSlice.js'
 import { retainControlFocus } from '../shared/retainControlFocus.js'
 import { sanitizeUrl, setSafeUrlAttribute } from '@shelamkoff/rector-model/shared/sanitize/sanitizeUrl.js'
 import { requiresTrustedHtml } from '@shelamkoff/rector-model/shared/sanitize/trustedHtml.js'
-import { CropperDialog, cropperStylesUrl } from '@shelamkoff/cropper'
+import { cropperStylesUrl } from '@shelamkoff/cropper'
 import { isSupportedImageFile, triggerFileInput } from '../shared/fileInput.js'
 import { resolveSocialIcon, SOCIAL_ICONS } from './socialResolver.js'
 
 const editorStyles=new URL('./person.css?no-inline', import.meta.url).href
 const ADD_ICON = createSvgIcon('<path d="M12 5v14M5 12h14"/>', 14)
-const CROP_CANCEL_ICON = createSvgIcon('<path d="m6 6 12 12M6 18 18 6"/>', 14)
-const CROP_APPLY_ICON = createSvgIcon('<path d="m5 12 4 4L19 6"/>', 14)
-const cropperThemeProperties = [
-  '--oe-transition', '--oe-danger', '--oe-danger-light', '--oe-danger-alpha', '--oe-success', '--oe-success-alpha',
-  '--oe-overlay-dark', '--oe-surface-elevated', '--oe-surface-2', '--oe-border', '--oe-dialog-border', '--oe-dialog-radius',
-  '--oe-text-1', '--oe-text-2', '--oe-text-on-accent', '--oe-accent', '--oe-accent-hover', '--oe-row-hover', '--oe-focus-ring',
-  '--oe-control-height', '--oe-control-height-compact', '--oe-control-radius', '--oe-control-font-size', '--oe-control-line-height',
-]
 const ICON='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.8A6 6 0 0 1 10 16h4a6 6 0 0 1 3.8 2.8"/></svg>'
 const CAMERA='<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v3"/><circle cx="12" cy="13" r="3"/></svg>'
 const REMOVE='<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>'
 const GRIP='<svg xmlns="http://www.w3.org/2000/svg" width="10" height="12" viewBox="0 0 10 12" fill="currentColor"><circle cx="3" cy="2" r="1"/><circle cx="7" cy="2" r="1"/><circle cx="3" cy="6" r="1"/><circle cx="7" cy="6" r="1"/><circle cx="3" cy="10" r="1"/><circle cx="7" cy="10" r="1"/></svg>'
+
+// Multiple selections may arrive before the first module request settles.
+/** @type {Promise<typeof import('./avatarCropper.js')> | null} */
+let pendingCropper = null
+function loadAvatarCropper() {
+  return pendingCropper ??= import('./avatarCropper.js').finally(() => { pendingCropper = null })
+}
 
 function cloneData(data){
   return {
@@ -280,36 +278,21 @@ export function createPersonPlugin(config={}){
                     let filename=file.name||'avatar'
                     let mime=file.type||'application/octet-stream'
                     if(document===globalThis.document&&!requiresTrustedHtml(document)){
+                      const {createAvatarCropper}=await loadAvatarCropper()
+                      if(!ownsAvatarTask(personId,request,task))return
                       cropperDialog?.destroy()
-                      const view=document.defaultView
-                      const viewportSize=Math.max(1,Math.min(360,(view?.innerWidth??424)-64,(view?.innerHeight??536)-176))
-                      const dialog=new CropperDialog(file,{
-                        viewportSize,
-                        theme:wrapper.closest('.oe-theme-light')?'light':'dark',
-                        title:runtimeContext.t('cropTitle','Crop avatar'),
-                        confirmText:runtimeContext.t('cropConfirm','Apply'),
-                        cancelText:runtimeContext.t('cropCancel','Cancel'),
-                      })
-                      dialog.element.classList.add('oe-person-cropper','oe-plugin-surface')
-                      for(const control of dialog.element.querySelectorAll('button.oe-cropper-toolbar__btn')){
-                        control.classList.add('oe-plugin-action','oe-action-btn--icon')
+                      if(!ownsAvatarTask(personId,request,task))return
+                      const dialog=createAvatarCropper(file,wrapper,runtimeContext)
+                      if(!ownsAvatarTask(personId,request,task)){
+                        dialog.destroy()
+                        return
                       }
-                      for(const [selector,icon] of [['.oe-cropper-btn--cancel',CROP_CANCEL_ICON],['.oe-cropper-btn--confirm',CROP_APPLY_ICON]]){
-                        const control=dialog.element.querySelector(selector)
-                        if(!control)continue
-                        const label=control.textContent
-                        control.classList.add('oe-plugin-action')
-                        setTrustedHtml(control,icon)
-                        control.querySelector('svg')?.setAttribute('aria-hidden','true')
-                        control.append(' ',label)
-                      }
-                      copyThemeProperties(wrapper,dialog.element,cropperThemeProperties)
                       cropperDialog=dialog
                       cropperTask=task
                       dialog.open()
                       try{
                         const cropped=await dialog.result
-                        if(!cropped||task.signal.aborted)return
+                        if(!ownsAvatarTask(personId,request,task)||!cropped)return
                         blob=cropped
                         filename='avatar.webp'
                         mime='image/webp'
