@@ -58,7 +58,7 @@ function linkFieldKey(personId,linkId){
  * @property {string} [css] Additional stylesheet URL acquired with the definition.
  */
 
-/** Create an immutable Person block definition.\n * @param {PersonV2Config} [config] Consumer-owned configuration snapshotted by the factory.\n * @returns {import('../../plugin-kit/types').BlockPluginDefinition<any>}\n */
+/** Create an immutable Person block definition.\n * @param {PersonV2Config} [config] Consumer-owned configuration snapshotted by the factory.\n * @returns {import('@shelamkoff/rector-model/plugin-kit/types').BlockPluginDefinition<any>}\n */
 export function createPersonPlugin(config={}){
   if(!config||typeof config!=='object'||Array.isArray(config))throw new TypeError('Person configuration must be an object')
   const captured = { ...config }
@@ -70,12 +70,12 @@ export function createPersonPlugin(config={}){
   if(snapshot.injectStyles!==false)styles.push(editorStyles,cropperStylesUrl)
   if(snapshot.css)styles.push(snapshot.css)
 
-  /** @type {import('../../plugin-kit/types').BlockCapabilities<any>} */
+  /** @type {import('@shelamkoff/rector-model/plugin-kit/types').BlockCapabilities<any>} */
   const capabilities=Object.freeze({
     selectionSlice:createTextSelectionSlice(personDataSchema),
     clipboard:createTextClipboardSlice(personDataSchema),
     empty:Object.freeze({isEmpty:(data,context)=>data.persons.every(person=>!meaningful(person,context))}),
-    shortcuts:Object.freeze(/** @type {import('../../plugin-kit/types').ShortcutCapability<any>} */ ({
+    shortcuts:Object.freeze(/** @type {import('@shelamkoff/rector-model/plugin-kit/types').ShortcutCapability<any>} */ ({
       handle(input){
         const textField=input.fieldKey.startsWith('person:')
           && (input.fieldKey.endsWith(':name')||input.fieldKey.endsWith(':role')||input.fieldKey.endsWith(':bio'))
@@ -139,7 +139,7 @@ export function createPersonPlugin(config={}){
           let readOnly=context.isReadOnly()
           let dead=false
           let dragId=null
-          /** @type {Map<string,{picker:AbortController,task:import('../../plugin-kit/types').DataTask<any>|null}>} */
+          /** @type {Map<string,{picker:AbortController,task:import('@shelamkoff/rector-model/plugin-kit/types').DataTask<any>|null}>} */
           const avatarRequests=new Map()
           let cropperDialog=null
           let cropperTask=null
